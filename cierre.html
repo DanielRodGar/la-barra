@@ -23,21 +23,30 @@
   textarea{min-height:80px;resize:vertical}
   .err{border-color:var(--warn)!important;background:var(--warn-soft)!important}
 
-  .foto{display:flex;gap:12px;align-items:center;border:1.5px dashed var(--line2);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--soft);cursor:pointer;position:relative}
+  .foto{display:flex;gap:12px;align-items:center;border:1.5px dashed var(--line2);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--soft);cursor:pointer}
   .foto.ok{border-style:solid;border-color:var(--ok);background:var(--ok-soft)}
   .foto.err{border-color:var(--warn);background:var(--warn-soft)}
   .foto .th{width:64px;height:64px;border-radius:8px;background:#e9e9ee center/cover no-repeat;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:26px}
+  .foto .tx{flex:1}
   .foto .tx b{display:block;font-size:15px}
   .foto .tx small{font-size:12px;color:var(--muted);line-height:1.35;display:block;margin-top:2px}
   .foto.ok .tx small{color:var(--ok)}
   .foto input{display:none}
 
-  .compra{border:1px solid var(--line2);border-radius:12px;padding:12px;margin-bottom:12px}
+  .compra{border:1px solid var(--line2);border-radius:14px;padding:12px;margin-bottom:12px}
   .compra .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-  .compra .top b{font-size:14px}
+  .compra .top b{font-size:15px}
   .quitar{border:0;background:none;color:var(--warn);font-size:13px;padding:4px}
-  .row2{display:flex;gap:8px;margin-top:8px}
-  .row2 .m{flex:0 0 120px}
+  .lbl{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px}
+  .it{border-top:1px solid var(--line);padding:8px 0}
+  .it .r1{display:flex;gap:6px;align-items:center}
+  .it .r1 select{flex:1;padding:10px 8px}
+  .it .r2{display:flex;gap:6px;margin-top:6px}
+  .it .r2 input{flex:0 0 78px;text-align:center;padding:10px 6px}
+  .it .r2 input.monto{flex:1;text-align:left}
+  .it .r2 select{flex:1;padding:10px 8px}
+  .x{border:0;background:#f2f2f7;color:var(--muted);border-radius:8px;width:36px;height:40px;flex-shrink:0}
+  .mini{border:1px dashed var(--line2);background:#fff;color:var(--ink);border-radius:10px;padding:9px;font-size:14px;width:100%;margin-top:6px}
   .add{width:100%;border:1.5px dashed var(--brand-line);background:var(--brand-soft);color:var(--brand);font-weight:700;border-radius:12px;padding:13px}
 
   .seg{display:flex;gap:8px}
@@ -70,9 +79,15 @@
   <div class="sec">Quién cierra</div>
   <select id="emp"></select>
 
-  <div class="sec">Fotos</div>
+  <div class="sec">Fotos del cierre</div>
   <p class="hint">Cierra primero el turno en Loyverse. Toma cada foto derecha y que se lean los números.</p>
   <div id="fotos"></div>
+
+  <div class="sec">Compras con dinero de la caja</div>
+  <p class="hint">Una tarjeta por cada compra con ticket: foto, total y qué se compró.<br>
+    No hace falta poner los pagos sin ticket (nómina, basura, música, retiros): ya salen en el corte.</p>
+  <div id="compras"></div>
+  <button class="add" id="add">＋ Añadir compra</button>
 
   <div class="sec">¿La caja cuadró?</div>
   <div class="seg" id="cuadro">
@@ -80,7 +95,7 @@
     <button data-v="no" class="no">❗ No cuadró</button>
   </div>
   <div id="expl" hidden>
-    <p class="hint" style="margin-top:10px">Sin contar el consumo de Daniel y Anacris. Explica qué pasó (obligatorio): cuenta que no se pagó, cambio mal dado, pago con tarjeta marcado como efectivo…</p>
+    <p class="hint" style="margin-top:10px">Sin contar el consumo de Daniel y Anacris. Explica qué pasó (obligatorio): cambio mal dado, pago con tarjeta marcado como efectivo…</p>
     <textarea id="explicacion" placeholder="¿Por qué no cuadró?"></textarea>
   </div>
 
@@ -94,21 +109,56 @@
 </div></div>
 
 <script>
+/* ===== CONFIGURACIÓN ===== */
+const U = { // unidades: singular / plural
+  pz: ["pieza", "piezas"], c12: ["cartón de 12", "cartones de 12"], c24: ["caja de 24", "cajas de 24"],
+  p12: ["paquete de 12", "paquetes de 12"], p8: ["paquete de 8", "paquetes de 8"], bot: ["botella", "botellas"],
+  caj: ["cajetilla", "cajetillas"], sue: ["suelto", "sueltos"], paq: ["paquete", "paquetes"], lt: ["litro", "litros"],
+};
+const CERV = ["pz", "c12", "c24"], R600 = ["pz", "p12"], LIC = [700, 750, 950, 1000, 1750];
+const PRODUCTOS = [
+  { g: "Licores", items: [
+    { k: "ron", n: "Ron (Bacardí)", u: ["bot"], ml: LIC }, { k: "tequila", n: "Tequila", u: ["bot"], ml: LIC },
+    { k: "whisky", n: "Whisky", u: ["bot"], ml: LIC }, { k: "vodka", n: "Vodka", u: ["bot"], ml: LIC },
+    { k: "curacao", n: "Curaçao", u: ["bot"], ml: LIC } ] },
+  { g: "Cigarros", items: [ { k: "cigarros", n: "Cigarros", u: ["caj", "sue"] } ] },
+  { g: "Para preparar", items: [
+    { k: "coca3l", n: "Coca-Cola grande", u: ["bot"], ml: [2000, 2500, 3000] },
+    { k: "squirt2l", n: "Squirt grande", u: ["bot"], ml: [2000, 3000] },
+    { k: "crushlimon", n: "Crush lima-limón grande", u: ["bot"], ml: [2000, 3000] },
+    { k: "mineral2l", n: "Agua mineral 2 L", u: ["bot", "p8"] },
+    { k: "clamato", n: "Clamato", u: ["bot"], ml: [946, 1890, 2540] },
+    { k: "jugo_naranja", n: "Jugo de naranja", u: ["lt"] }, { k: "jugo_toronja", n: "Jugo de toronja", u: ["lt"] } ] },
+  { g: "Refrescos para vender", items: [
+    { k: "coca600", n: "Coca-Cola 600", u: R600 }, { k: "squirt600", n: "Squirt 600", u: R600 },
+    { k: "twist", n: "Twist 600", u: R600 }, { k: "crush600", n: "Orange Crush 600", u: R600 },
+    { k: "manzanita", n: "Manzanita 600", u: R600 }, { k: "drpepper", n: "Dr Pepper 600", u: R600 },
+    { k: "sangria", n: "Sangría 600", u: R600 }, { k: "mineral600", n: "Agua mineral 600", u: R600 },
+    { k: "vive100", n: "Vive 100", u: R600 } ] },
+  { g: "Cerveza", items: [
+    { k: "corona", n: "Corona", u: CERV }, { k: "victoria", n: "Victoria", u: CERV }, { k: "pacifico", n: "Pacífico", u: CERV },
+    { k: "xx", n: "XX Lager", u: CERV }, { k: "indio", n: "Indio", u: CERV }, { k: "tecate", n: "Tecate Light", u: CERV },
+    { k: "michelob", n: "Michelob Ultra", u: CERV }, { k: "stella", n: "Stella Artois", u: CERV }, { k: "caguama", n: "Caguama", u: ["pz"] } ] },
+  { g: "Desechables del inventario", items: [ { k: "vasos1l", n: "Vasos de 1 L", u: ["pz", "paq"] }, { k: "popotes", n: "Popotes", u: ["paq"] } ] },
+];
+const GASTOS = ["Limpieza (detergente, papel, bolsas…)", "Hielo", "Limón y fruta", "Chamoy, tajín, sal…", "Desechables (servilletas…)", "Mantenimiento", "Otro gasto"];
+const PROD = {}; PRODUCTOS.forEach(g => g.items.forEach(p => PROD[p.k] = p));
+
 const CONFIG = {
   webhookUrl: "https://danielrodriguez.app.n8n.cloud/webhook/cierre-barra",
   empleados: ["Richard", "Christian"],
   fotos: [
-    { k: "corte",    t: "Corte de Loyverse",            d: "El ticket «Cuadre de efectivo» completo, de arriba abajo.", ob: true },
-    { k: "terminal", t: "Ticket de la terminal",        d: "Resumen de ventas de la terminal Mercado Pago del turno.", ob: true },
-    { k: "compras",  t: "Tickets de compras",           d: "Si se compró algo con dinero de la caja: todos los tickets en la foto, que se lean los totales.", ob: false },
-    { k: "consumo",  t: "Consumo Daniel y Anacris",     d: "Si hubo: los tickets impresos de su consumo, que se lean los totales.", ob: false },
+    { k: "corte",    t: "Corte de Loyverse",        d: "El ticket «Cuadre de efectivo» completo, de arriba abajo.", ob: true },
+    { k: "terminal", t: "Ticket de la terminal",    d: "Resumen de ventas de la terminal Mercado Pago del turno.", ob: true },
+    { k: "consumo",  t: "Consumo Daniel y Anacris", d: "Si hubo: los tickets impresos de su consumo, que se lean los totales.", ob: false },
   ],
   maxLado: 1600, calidad: 0.8,
 };
 const PRUEBA = /[?&]prueba=1/.test(location.search);
-const KEY = "cierre-barra-v2" + (PRUEBA ? "-prueba" : "");
+const KEY = "cierre-barra-v3" + (PRUEBA ? "-prueba" : "");
 const $ = id => document.getElementById(id);
-let S = { empleado: "", fotos: {}, cuadro: "", explicacion: "", notas: "" };
+const nuevaCompra = () => ({ foto: "", total: null, items: [{ tipo: "inv" }] });
+let S = { empleado: "", fotos: {}, compras: [], cuadro: "", explicacion: "", notas: "" };
 let intento = false;
 
 try { const g = JSON.parse(localStorage.getItem(KEY) || "null"); if (g) S = Object.assign(S, g); } catch (e) {}
@@ -117,7 +167,7 @@ const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } ca
 $("prueba").hidden = !PRUEBA;
 $("hoy").textContent = new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
 
-// Reduce la foto para que suba rápido (máx. 1600 px, JPEG)
+/* ===== Utilidades ===== */
 function comprimir(file) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(file), img = new Image();
@@ -133,15 +183,26 @@ function comprimir(file) {
     img.src = url;
   });
 }
+// Frase para el bot: "2 botellas de Ron (Bacardí) de 1750 ml"
+function frase(it) {
+  const p = PROD[it.k]; if (!p) return "";
+  const u = U[it.u] || U[p.u[0]], n = Number(it.cant);
+  return `${n} ${n === 1 ? u[0] : u[1]} de ${p.n}${it.ml ? ` de ${it.ml} ml` : ""}`;
+}
+function itemOk(it) {
+  if (it.tipo === "gasto") return !!it.cat;
+  const p = PROD[it.k];
+  return !!p && Number(it.cant) > 0 && (!p.ml || !!it.ml);
+}
 
-function slotFoto(id, titulo, desc, valor, onSet, error, onQuitar) {
+function slotFoto(titulo, desc, valor, onSet, error, onQuitar) {
   const el = document.createElement("label");
   el.className = "foto" + (valor ? " ok" : error ? " err" : "");
   el.innerHTML = `<div class="th" style="${valor ? `background-image:url(${valor})` : ""}">${valor ? "" : "📷"}</div>
     <div class="tx"><b>${titulo}</b><small>${valor ? "✓ Foto lista · toca para cambiarla" : desc}</small></div>
     <input type="file" accept="image/*" capture="environment">`;
   if (valor && onQuitar) {
-    const q = document.createElement("button"); q.className = "quitar"; q.textContent = "Quitar"; q.style.marginLeft = "auto";
+    const q = document.createElement("button"); q.className = "quitar"; q.textContent = "Quitar";
     q.onclick = e => { e.preventDefault(); onQuitar(); guardar(); pintar(); };
     el.appendChild(q);
   }
@@ -154,13 +215,89 @@ function slotFoto(id, titulo, desc, valor, onSet, error, onQuitar) {
   return el;
 }
 
+/* ===== Tarjeta de compra ===== */
+function opcionesProducto(sel) {
+  let h = `<option value="">Elige producto…</option>`;
+  for (const g of PRODUCTOS) h += `<optgroup label="📦 ${g.g}">` + g.items.map(p => `<option value="inv:${p.k}" ${sel === "inv:" + p.k ? "selected" : ""}>${p.n}</option>`).join("") + `</optgroup>`;
+  h += `<optgroup label="🧾 No es inventario (solo gasto)">` + GASTOS.map(c => `<option value="gas:${c}" ${sel === "gas:" + c ? "selected" : ""}>${c}</option>`).join("") + `</optgroup>`;
+  return h;
+}
+
+function filaItem(c, it, j) {
+  const d = document.createElement("div"); d.className = "it";
+  const sel = it.tipo === "gasto" ? "gas:" + it.cat : it.k ? "inv:" + it.k : "";
+  d.innerHTML = `<div class="r1"><select class="p">${opcionesProducto(sel)}</select><button class="x">✕</button></div>`;
+  const ps = d.querySelector(".p");
+  ps.classList.toggle("err", intento && !sel);
+  ps.onchange = () => {
+    const v = ps.value;
+    if (v.startsWith("gas:")) c.items[j] = { tipo: "gasto", cat: v.slice(4), monto: null };
+    else if (v.startsWith("inv:")) { const p = PROD[v.slice(4)]; c.items[j] = { tipo: "inv", k: p.k, cant: 1, u: p.u[0], ml: null }; }
+    else c.items[j] = { tipo: "inv" };
+    guardar(); pintar();
+  };
+  d.querySelector(".x").onclick = () => { c.items.splice(j, 1); if (!c.items.length) c.items.push({ tipo: "inv" }); guardar(); pintar(); };
+
+  if (it.tipo === "gasto") {
+    const r = document.createElement("div"); r.className = "r2";
+    r.innerHTML = `<input class="monto" type="number" inputmode="decimal" placeholder="$ cuánto (opcional)" value="${it.monto ?? ""}">`;
+    const m = r.querySelector("input");
+    m.oninput = () => { it.monto = m.value === "" ? null : Number(m.value); guardar(); };
+    d.appendChild(r);
+  } else if (it.k) {
+    const p = PROD[it.k];
+    const r = document.createElement("div"); r.className = "r2";
+    r.innerHTML = `<input type="number" inputmode="numeric" min="1" placeholder="Cant." value="${it.cant ?? ""}">
+      <select class="u">${p.u.map(u => `<option value="${u}" ${it.u === u ? "selected" : ""}>${U[u][1]}</option>`).join("")}</select>
+      ${p.ml ? `<select class="ml"><option value="">Medida…</option>${p.ml.map(v => `<option value="${v}" ${Number(it.ml) === v ? "selected" : ""}>${v >= 1000 ? (v / 1000) + " L" : v + " ml"}</option>`).join("")}</select>` : ""}`;
+    const ci = r.querySelector("input");
+    ci.classList.toggle("err", intento && !(Number(it.cant) > 0));
+    ci.oninput = () => { it.cant = ci.value === "" ? null : Number(ci.value); ci.classList.remove("err"); guardar(); };
+    r.querySelector(".u").onchange = e => { it.u = e.target.value; guardar(); };
+    const ms = r.querySelector(".ml");
+    if (ms) { ms.classList.toggle("err", intento && !it.ml); ms.onchange = e => { it.ml = e.target.value ? Number(e.target.value) : null; guardar(); pintar(); }; }
+    d.appendChild(r);
+  }
+  return d;
+}
+
+function tarjetaCompra(c, i) {
+  const box = document.createElement("div"); box.className = "compra";
+  box.innerHTML = `<div class="top"><b>🛒 Compra ${i + 1}</b><button class="quitar">Quitar compra</button></div>`;
+  box.querySelector(".quitar").onclick = () => { S.compras.splice(i, 1); guardar(); pintar(); };
+  box.appendChild(slotFoto("Foto del ticket", "Que se vea la tienda, los productos y el total.", c.foto, v => c.foto = v, intento && !c.foto));
+
+  const t = document.createElement("div");
+  t.innerHTML = `<div class="lbl">Total pagado</div><input type="number" inputmode="decimal" placeholder="$ total del ticket" value="${c.total ?? ""}">`;
+  const ti = t.querySelector("input");
+  ti.classList.toggle("err", intento && !(Number(c.total) > 0));
+  ti.oninput = () => { c.total = ti.value === "" ? null : Number(ti.value); ti.classList.remove("err"); guardar(); };
+  box.appendChild(t);
+
+  const l = document.createElement("div");
+  l.innerHTML = `<div class="lbl">¿Qué se compró?</div>`;
+  if (!c.items.length) c.items.push({ tipo: "inv" });
+  c.items.forEach((it, j) => l.appendChild(filaItem(c, it, j)));
+  const mas = document.createElement("button"); mas.className = "mini"; mas.textContent = "＋ Otro producto de este ticket";
+  mas.onclick = () => { c.items.push({ tipo: "inv" }); guardar(); pintar(); };
+  l.appendChild(mas);
+  box.appendChild(l);
+  return box;
+}
+
+/* ===== Pintar ===== */
 function pintar() {
   $("emp").innerHTML = `<option value="">Selecciona tu nombre…</option>` +
     CONFIG.empleados.map(e => `<option ${e === S.empleado ? "selected" : ""}>${e}</option>`).join("");
   $("emp").classList.toggle("err", intento && !S.empleado);
 
   const fs = $("fotos"); fs.innerHTML = "";
-  for (const f of CONFIG.fotos) fs.appendChild(slotFoto(f.k, f.t + (f.ob ? "" : " (opcional)"), f.d, S.fotos[f.k], v => S.fotos[f.k] = v, intento && f.ob && !S.fotos[f.k], f.ob ? null : () => delete S.fotos[f.k]));
+  for (const f of CONFIG.fotos)
+    fs.appendChild(slotFoto(f.t + (f.ob ? "" : " (opcional)"), f.d, S.fotos[f.k], v => S.fotos[f.k] = v,
+      intento && f.ob && !S.fotos[f.k], f.ob ? null : () => delete S.fotos[f.k]));
+
+  const cs = $("compras"); cs.innerHTML = "";
+  S.compras.forEach((c, i) => cs.appendChild(tarjetaCompra(c, i)));
 
   document.querySelectorAll("#cuadro button").forEach(b => b.classList.toggle("on", b.dataset.v === S.cuadro));
   $("cuadro").classList.toggle("err", intento && !S.cuadro);
@@ -171,6 +308,7 @@ function pintar() {
 }
 
 $("emp").onchange = e => { S.empleado = e.target.value; guardar(); pintar(); };
+$("add").onclick = () => { S.compras.push(nuevaCompra()); guardar(); pintar(); };
 document.querySelectorAll("#cuadro button").forEach(b => b.onclick = () => { S.cuadro = b.dataset.v; guardar(); pintar(); });
 $("explicacion").oninput = e => { S.explicacion = e.target.value; guardar(); };
 $("notas").oninput = e => { S.notas = e.target.value; guardar(); };
@@ -179,6 +317,14 @@ function faltantes() {
   const f = [];
   if (!S.empleado) f.push("quién cierra");
   for (const x of CONFIG.fotos) if (x.ob && !S.fotos[x.k]) f.push(x.t.toLowerCase());
+  S.compras.forEach((c, i) => {
+    const n = `compra ${i + 1}`;
+    if (!c.foto) f.push(`foto del ticket (${n})`);
+    if (!(Number(c.total) > 0)) f.push(`total (${n})`);
+    const its = c.items.filter(it => it.tipo === "gasto" || it.k);
+    if (!its.length) f.push(`qué se compró (${n})`);
+    else if (its.some(it => !itemOk(it))) f.push(`cantidad o medida (${n})`);
+  });
   if (!S.cuadro) f.push("si la caja cuadró");
   if (S.cuadro === "no" && !S.explicacion.trim()) f.push("explicación del descuadre");
   return f;
@@ -190,9 +336,14 @@ $("send").onclick = async () => {
   if (f.length) { msg.className = "msg e"; msg.textContent = "Falta: " + f.join(", ") + "."; return; }
   const btn = $("send"); btn.disabled = true; btn.textContent = "Enviando…";
   msg.className = "msg"; msg.textContent = "Subiendo fotos, no cierres esta pantalla.";
+  const compras = S.compras.map(c => ({
+    foto: c.foto, total: Number(c.total),
+    inventario: c.items.filter(it => it.tipo !== "gasto" && it.k).map(it => ({ key: it.k, producto: PROD[it.k].n, cantidad: Number(it.cant), unidad: U[it.u][Number(it.cant) === 1 ? 0 : 1], ml: it.ml || null, texto: frase(it) })),
+    gastos: c.items.filter(it => it.tipo === "gasto").map(it => ({ categoria: it.cat.replace(/ \(.*\)$/, ""), monto: it.monto ?? null })),
+  }));
   try {
     const r = await fetch(CONFIG.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ empleado: S.empleado, prueba: PRUEBA, fotos: S.fotos, cuadro: S.cuadro,
+      body: JSON.stringify({ version: 3, empleado: S.empleado, prueba: PRUEBA, fotos: S.fotos, compras, cuadro: S.cuadro,
         explicacion: S.cuadro === "no" ? S.explicacion : "", notas: S.notas, enviado: new Date().toISOString() }) });
     if (!r.ok) { const t = await r.text(); throw new Error(/Faltan/.test(t) ? t.match(/Faltan[^"]*/)[0] : "Error " + r.status); }
     try { localStorage.removeItem(KEY); } catch (e) {}
