@@ -70,19 +70,9 @@
   <div class="sec">Quién cierra</div>
   <select id="emp"></select>
 
-  <div class="sec">Fotos obligatorias</div>
+  <div class="sec">Fotos</div>
   <p class="hint">Cierra primero el turno en Loyverse. Toma cada foto derecha y que se lean los números.</p>
   <div id="fotos"></div>
-
-  <div class="sec">Compras con dinero de la caja</div>
-  <p class="hint">Cada salida de caja para comprar algo lleva la foto de su ticket (también lo que no es para vender: detergente, bolsas, limones…).</p>
-  <div id="compras"></div>
-  <button class="add" id="add">＋ Añadir compra</button>
-
-  <div class="sec">Cuentas de Daniel (no se cobran)</div>
-  <p class="hint">Ticket impreso de lo que consumió Daniel o su esposa y no se pagó. Se descuenta del cuadre.</p>
-  <div id="consumos"></div>
-  <button class="add" id="addc">＋ Añadir cuenta de Daniel</button>
 
   <div class="sec">¿La caja cuadró?</div>
   <div class="seg" id="cuadro">
@@ -90,7 +80,7 @@
     <button data-v="no" class="no">❗ No cuadró</button>
   </div>
   <div id="expl" hidden>
-    <p class="hint" style="margin-top:10px">Sin contar las cuentas de Daniel. Explica qué pasó (obligatorio): cuenta que no se pagó, cambio mal dado, pago con tarjeta marcado como efectivo…</p>
+    <p class="hint" style="margin-top:10px">Sin contar el consumo de Daniel y Anacris. Explica qué pasó (obligatorio): cuenta que no se pagó, cambio mal dado, pago con tarjeta marcado como efectivo…</p>
     <textarea id="explicacion" placeholder="¿Por qué no cuadró?"></textarea>
   </div>
 
@@ -108,20 +98,20 @@ const CONFIG = {
   webhookUrl: "https://danielrodriguez.app.n8n.cloud/webhook/cierre-barra",
   empleados: ["Richard", "Christian"],
   fotos: [
-    { k: "corte",    t: "Corte de Loyverse",      d: "El ticket «Cuadre de efectivo» completo, de arriba abajo." },
-    { k: "terminal", t: "Ticket de la terminal",  d: "Resumen de ventas de la terminal Mercado Pago del turno." },
-    { k: "abiertos", t: "Tickets abiertos",       d: "Pantalla «Tickets abiertos» de Loyverse: debe verse vacía." },
+    { k: "corte",    t: "Corte de Loyverse",            d: "El ticket «Cuadre de efectivo» completo, de arriba abajo.", ob: true },
+    { k: "terminal", t: "Ticket de la terminal",        d: "Resumen de ventas de la terminal Mercado Pago del turno.", ob: true },
+    { k: "compras",  t: "Tickets de compras",           d: "Si se compró algo con dinero de la caja: todos los tickets en la foto, que se lean los totales.", ob: false },
+    { k: "consumo",  t: "Consumo Daniel y Anacris",     d: "Si hubo: los tickets impresos de su consumo, que se lean los totales.", ob: false },
   ],
   maxLado: 1600, calidad: 0.8,
 };
 const PRUEBA = /[?&]prueba=1/.test(location.search);
-const KEY = "cierre-barra" + (PRUEBA ? "-prueba" : "");
+const KEY = "cierre-barra-v2" + (PRUEBA ? "-prueba" : "");
 const $ = id => document.getElementById(id);
-let S = { empleado: "", fotos: {}, compras: [], consumos: [], cuadro: "", explicacion: "", notas: "" };
+let S = { empleado: "", fotos: {}, cuadro: "", explicacion: "", notas: "" };
 let intento = false;
 
 try { const g = JSON.parse(localStorage.getItem(KEY) || "null"); if (g) S = Object.assign(S, g); } catch (e) {}
-if (!Array.isArray(S.consumos)) S.consumos = [];
 const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 $("prueba").hidden = !PRUEBA;
@@ -144,12 +134,17 @@ function comprimir(file) {
   });
 }
 
-function slotFoto(id, titulo, desc, valor, onSet, error) {
+function slotFoto(id, titulo, desc, valor, onSet, error, onQuitar) {
   const el = document.createElement("label");
   el.className = "foto" + (valor ? " ok" : error ? " err" : "");
   el.innerHTML = `<div class="th" style="${valor ? `background-image:url(${valor})` : ""}">${valor ? "" : "📷"}</div>
     <div class="tx"><b>${titulo}</b><small>${valor ? "✓ Foto lista · toca para cambiarla" : desc}</small></div>
     <input type="file" accept="image/*" capture="environment">`;
+  if (valor && onQuitar) {
+    const q = document.createElement("button"); q.className = "quitar"; q.textContent = "Quitar"; q.style.marginLeft = "auto";
+    q.onclick = e => { e.preventDefault(); onQuitar(); guardar(); pintar(); };
+    el.appendChild(q);
+  }
   el.querySelector("input").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     el.querySelector("small").textContent = "Procesando…";
@@ -159,35 +154,13 @@ function slotFoto(id, titulo, desc, valor, onSet, error) {
   return el;
 }
 
-function lista(cont, arr, nombre, tFoto, dFoto, phTexto) {
-  cont.innerHTML = "";
-  arr.forEach((c, i) => {
-    const box = document.createElement("div"); box.className = "compra";
-    box.innerHTML = `<div class="top"><b>${nombre} ${i + 1}</b><button class="quitar">Quitar</button></div>`;
-    box.appendChild(slotFoto(nombre + i, tFoto, dFoto, c.foto, v => c.foto = v, intento && !c.foto));
-    const r = document.createElement("div"); r.className = "row2";
-    r.innerHTML = `<input class="m" type="number" inputmode="decimal" placeholder="$ Monto" value="${c.monto ?? ""}">
-                   <input type="text" placeholder="${phTexto}" value="${(c.que || "").replace(/"/g, "&quot;")}">`;
-    const [m, q] = r.querySelectorAll("input");
-    m.classList.toggle("err", intento && !(Number(c.monto) > 0));
-    m.oninput = () => { c.monto = m.value === "" ? null : Number(m.value); m.classList.remove("err"); guardar(); };
-    q.oninput = () => { c.que = q.value; guardar(); };
-    box.appendChild(r);
-    box.querySelector(".quitar").onclick = () => { arr.splice(i, 1); guardar(); pintar(); };
-    cont.appendChild(box);
-  });
-}
-
 function pintar() {
   $("emp").innerHTML = `<option value="">Selecciona tu nombre…</option>` +
     CONFIG.empleados.map(e => `<option ${e === S.empleado ? "selected" : ""}>${e}</option>`).join("");
   $("emp").classList.toggle("err", intento && !S.empleado);
 
   const fs = $("fotos"); fs.innerHTML = "";
-  for (const f of CONFIG.fotos) fs.appendChild(slotFoto(f.k, f.t, f.d, S.fotos[f.k], v => S.fotos[f.k] = v, intento && !S.fotos[f.k]));
-
-  lista($("compras"), S.compras, "Compra", "Foto del ticket", "Que se vea la tienda, los productos y el total.", "¿Qué se compró?");
-  lista($("consumos"), S.consumos, "Cuenta de Daniel", "Foto del ticket impreso", "El ticket de su consumo, que se vea el total.", "Nota (opcional)");
+  for (const f of CONFIG.fotos) fs.appendChild(slotFoto(f.k, f.t + (f.ob ? "" : " (opcional)"), f.d, S.fotos[f.k], v => S.fotos[f.k] = v, intento && f.ob && !S.fotos[f.k], f.ob ? null : () => delete S.fotos[f.k]));
 
   document.querySelectorAll("#cuadro button").forEach(b => b.classList.toggle("on", b.dataset.v === S.cuadro));
   $("cuadro").classList.toggle("err", intento && !S.cuadro);
@@ -198,8 +171,6 @@ function pintar() {
 }
 
 $("emp").onchange = e => { S.empleado = e.target.value; guardar(); pintar(); };
-$("add").onclick = () => { S.compras.push({ foto: "", monto: null, que: "" }); guardar(); pintar(); };
-$("addc").onclick = () => { S.consumos.push({ foto: "", monto: null, que: "" }); guardar(); pintar(); };
 document.querySelectorAll("#cuadro button").forEach(b => b.onclick = () => { S.cuadro = b.dataset.v; guardar(); pintar(); });
 $("explicacion").oninput = e => { S.explicacion = e.target.value; guardar(); };
 $("notas").oninput = e => { S.notas = e.target.value; guardar(); };
@@ -207,9 +178,7 @@ $("notas").oninput = e => { S.notas = e.target.value; guardar(); };
 function faltantes() {
   const f = [];
   if (!S.empleado) f.push("quién cierra");
-  for (const x of CONFIG.fotos) if (!S.fotos[x.k]) f.push(x.t.toLowerCase());
-  S.compras.forEach((c, i) => { if (!c.foto) f.push(`ticket de la compra ${i + 1}`); if (!(Number(c.monto) > 0)) f.push(`monto de la compra ${i + 1}`); });
-  S.consumos.forEach((c, i) => { if (!c.foto) f.push(`ticket de la cuenta de Daniel ${i + 1}`); if (!(Number(c.monto) > 0)) f.push(`monto de la cuenta de Daniel ${i + 1}`); });
+  for (const x of CONFIG.fotos) if (x.ob && !S.fotos[x.k]) f.push(x.t.toLowerCase());
   if (!S.cuadro) f.push("si la caja cuadró");
   if (S.cuadro === "no" && !S.explicacion.trim()) f.push("explicación del descuadre");
   return f;
@@ -223,7 +192,7 @@ $("send").onclick = async () => {
   msg.className = "msg"; msg.textContent = "Subiendo fotos, no cierres esta pantalla.";
   try {
     const r = await fetch(CONFIG.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ empleado: S.empleado, prueba: PRUEBA, fotos: S.fotos, compras: S.compras, consumos: S.consumos, cuadro: S.cuadro,
+      body: JSON.stringify({ empleado: S.empleado, prueba: PRUEBA, fotos: S.fotos, cuadro: S.cuadro,
         explicacion: S.cuadro === "no" ? S.explicacion : "", notas: S.notas, enviado: new Date().toISOString() }) });
     if (!r.ok) { const t = await r.text(); throw new Error(/Faltan/.test(t) ? t.match(/Faltan[^"]*/)[0] : "Error " + r.status); }
     try { localStorage.removeItem(KEY); } catch (e) {}
