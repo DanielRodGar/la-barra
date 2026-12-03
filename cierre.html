@@ -38,15 +38,23 @@
   .compra .top b{font-size:15px}
   .quitar{border:0;background:none;color:var(--warn);font-size:13px;padding:4px}
   .lbl{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px}
-  .it{border-top:1px solid var(--line);padding:8px 0}
-  .it .r1{display:flex;gap:6px;align-items:center}
-  .it .r1 select{flex:1;padding:10px 8px}
-  .it .r2{display:flex;gap:6px;margin-top:6px}
-  .it .r2 input{flex:0 0 78px;text-align:center;padding:10px 6px}
-  .it .r2 input.monto{flex:1;text-align:left}
-  .it .r2 select{flex:1;padding:10px 8px}
-  .x{border:0;background:#f2f2f7;color:var(--muted);border-radius:8px;width:36px;height:40px;flex-shrink:0}
-  .mini{border:1px dashed var(--line2);background:#fff;color:var(--ink);border-radius:10px;padding:9px;font-size:14px;width:100%;margin-top:6px}
+  .mini{border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:10px;padding:10px;font-size:14.5px;width:100%;margin-top:8px}
+  .lee{background:var(--soft);border-radius:12px;padding:12px;margin-top:4px;font-size:14.5px;line-height:1.45}
+  .lee ul{margin:6px 0 0;padding-left:20px}
+  .lee .tot{margin-top:8px;font-weight:700}
+  .lee.ok{background:var(--ok-soft);color:var(--ok)}
+  .lee.mal{background:var(--warn-soft);color:var(--warn)}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line2);border-top-color:var(--brand);border-radius:50%;animation:g 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes g{to{transform:rotate(360deg)}}
+  .pq{margin-top:12px}
+  .pq b{display:block;font-size:14.5px;margin-bottom:6px}
+  .ops{display:flex;flex-wrap:wrap;gap:6px}
+  .ops button{border:1px solid var(--line2);background:#fff;border-radius:20px;padding:9px 14px;font-size:14.5px;color:var(--ink)}
+  .ops button.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:700}
+  .dos{display:flex;gap:8px;margin-top:10px}
+  .dos button{flex:1;border-radius:10px;padding:12px;font-weight:700;font-size:15px;border:1px solid var(--line2);background:#fff;color:var(--ink)}
+  .dos button.si{background:var(--ok);border-color:var(--ok);color:#fff}
+  .dos button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
   .add{width:100%;border:1.5px dashed var(--brand-line);background:var(--brand-soft);color:var(--brand);font-weight:700;border-radius:12px;padding:13px}
 
   .seg{display:flex;gap:8px}
@@ -72,7 +80,7 @@
 <div class="hd">
   <b>🔒 Cierre de turno · La Barra</b>
   <span id="hoy"></span>
-  <div class="prueba" id="prueba" hidden>🧪 MODO PRUEBA — no registra entradas de inventario</div>
+  <div class="prueba" id="prueba" hidden>🧪 MODO PRUEBA</div>
 </div>
 
 <div class="body" id="app">
@@ -81,10 +89,10 @@
   <div id="fotos"></div>
 
   <div class="sec">Compras con dinero de la caja</div>
-  <p class="hint">Una tarjeta por cada compra con ticket: foto, total y qué se compró.<br>
+  <p class="hint">Una por cada ticket de compra: toma la foto y revisa lo que se leyó.<br>
     No hace falta poner los pagos sin ticket (nómina, basura, música, retiros): ya salen en el corte.</p>
   <div id="compras"></div>
-  <button class="add" id="add">＋ Añadir compra</button>
+  <button class="add" id="add">＋ Añadir ticket de compra</button>
 
   <div class="sec">Notas (opcional)</div>
   <p class="hint">Si la caja no cuadró, explica aquí qué pasó (cambio mal dado, pago con tarjeta marcado como efectivo…).</p>
@@ -98,42 +106,9 @@
 
 <script>
 /* ===== CONFIGURACIÓN ===== */
-const U = { // unidades: singular / plural
-  pz: ["pieza", "piezas"], c12: ["cartón de 12", "cartones de 12"], c24: ["caja de 24", "cajas de 24"],
-  p12: ["paquete de 12", "paquetes de 12"], p8: ["paquete de 8", "paquetes de 8"], bot: ["botella", "botellas"],
-  caj: ["cajetilla", "cajetillas"], sue: ["suelto", "sueltos"], paq: ["paquete", "paquetes"], lt: ["litro", "litros"],
-};
-const CERV = ["pz", "c12", "c24"], R600 = ["pz", "p12"], LIC = [700, 750, 950, 1000, 1750];
-const PRODUCTOS = [
-  { g: "Licores", items: [
-    { k: "ron", n: "Ron (Bacardí)", u: ["bot"], ml: LIC }, { k: "tequila", n: "Tequila", u: ["bot"], ml: LIC },
-    { k: "whisky", n: "Whisky", u: ["bot"], ml: LIC }, { k: "vodka", n: "Vodka", u: ["bot"], ml: LIC },
-    { k: "curacao", n: "Curaçao", u: ["bot"], ml: LIC } ] },
-  { g: "Cigarros", items: [ { k: "cigarros", n: "Cigarros", u: ["caj", "sue"] } ] },
-  { g: "Para preparar", items: [
-    { k: "coca3l", n: "Coca-Cola grande", u: ["bot"], ml: [2000, 2500, 3000] },
-    { k: "squirt2l", n: "Squirt grande", u: ["bot"], ml: [2000, 3000] },
-    { k: "crushlimon", n: "Crush lima-limón grande", u: ["bot"], ml: [2000, 3000] },
-    { k: "mineral2l", n: "Agua mineral 2 L", u: ["bot", "p8"] },
-    { k: "clamato", n: "Clamato", u: ["bot"], ml: [946, 1890, 2540] },
-    { k: "jugo_naranja", n: "Jugo de naranja", u: ["lt"] }, { k: "jugo_toronja", n: "Jugo de toronja", u: ["lt"] } ] },
-  { g: "Refrescos para vender", items: [
-    { k: "coca600", n: "Coca-Cola 600", u: R600 }, { k: "squirt600", n: "Squirt 600", u: R600 },
-    { k: "twist", n: "Twist 600", u: R600 }, { k: "crush600", n: "Orange Crush 600", u: R600 },
-    { k: "manzanita", n: "Manzanita 600", u: R600 }, { k: "drpepper", n: "Dr Pepper 600", u: R600 },
-    { k: "sangria", n: "Sangría 600", u: R600 }, { k: "mineral600", n: "Agua mineral 600", u: R600 },
-    { k: "vive100", n: "Vive 100", u: R600 } ] },
-  { g: "Cerveza", items: [
-    { k: "corona", n: "Corona", u: CERV }, { k: "victoria", n: "Victoria", u: CERV }, { k: "pacifico", n: "Pacífico", u: CERV },
-    { k: "xx", n: "XX Lager", u: CERV }, { k: "indio", n: "Indio", u: CERV }, { k: "tecate", n: "Tecate Light", u: CERV },
-    { k: "michelob", n: "Michelob Ultra", u: CERV }, { k: "stella", n: "Stella Artois", u: CERV }, { k: "caguama", n: "Caguama", u: ["pz"] } ] },
-  { g: "Desechables del inventario", items: [ { k: "vasos1l", n: "Vasos de 1 L", u: ["pz", "paq"] }, { k: "popotes", n: "Popotes", u: ["paq"] } ] },
-];
-const GASTOS = ["Limpieza (detergente, papel, bolsas…)", "Hielo", "Limón y fruta", "Chamoy, tajín, sal…", "Desechables (servilletas…)", "Mantenimiento", "Otro gasto"];
-const PROD = {}; PRODUCTOS.forEach(g => g.items.forEach(p => PROD[p.k] = p));
-
 const CONFIG = {
   webhookUrl: "https://danielrodriguez.app.n8n.cloud/webhook/cierre-barra",
+  lectorUrl: "https://danielrodriguez.app.n8n.cloud/webhook/cierre-ticket",
   empleados: ["Richard", "Christian"],
   fotos: [
     { k: "corte",    t: "Corte de caja",            d: "El ticket «Cuadre de efectivo» de Loyverse completo, de arriba abajo.", ob: true },
@@ -143,9 +118,9 @@ const CONFIG = {
   maxLado: 1600, calidad: 0.8,
 };
 const PRUEBA = /[?&]prueba=1/.test(location.search);
-const KEY = "cierre-barra-v5" + (PRUEBA ? "-prueba" : "");
+const KEY = "cierre-barra-v6" + (PRUEBA ? "-prueba" : "");
 const $ = id => document.getElementById(id);
-const nuevaCompra = () => ({ foto: "", total: null, items: [{ tipo: "inv" }] });
+const nuevaCompra = () => ({ foto: "", estado: "nuevo" });
 let S = { fotos: {}, compras: [], notas: "" };
 let intento = false;
 
@@ -171,18 +146,6 @@ function comprimir(file) {
     img.src = url;
   });
 }
-// Frase para el bot: "2 botellas de Ron (Bacardí) de 1750 ml"
-function frase(it) {
-  const p = PROD[it.k]; if (!p) return "";
-  const u = U[it.u] || U[p.u[0]], n = Number(it.cant);
-  return `${n} ${n === 1 ? u[0] : u[1]} de ${p.n}${it.ml ? ` de ${it.ml} ml` : ""}`;
-}
-function itemOk(it) {
-  if (it.tipo === "gasto") return !!it.cat;
-  const p = PROD[it.k];
-  return !!p && Number(it.cant) > 0 && (!p.ml || !!it.ml);
-}
-
 function slotFoto(titulo, desc, valor, onSet, error, onQuitar) {
   const el = document.createElement("label");
   el.className = "foto" + (valor ? " ok" : error ? " err" : "");
@@ -203,73 +166,140 @@ function slotFoto(titulo, desc, valor, onSet, error, onQuitar) {
   return el;
 }
 
-/* ===== Tarjeta de compra ===== */
-function opcionesProducto(sel) {
-  let h = `<option value="">Elige producto…</option>`;
-  for (const g of PRODUCTOS) h += `<optgroup label="📦 ${g.g}">` + g.items.map(p => `<option value="inv:${p.k}" ${sel === "inv:" + p.k ? "selected" : ""}>${p.n}</option>`).join("") + `</optgroup>`;
-  h += `<optgroup label="🧾 No es inventario (solo gasto)">` + GASTOS.map(c => `<option value="gas:${c}" ${sel === "gas:" + c ? "selected" : ""}>${c}</option>`).join("") + `</optgroup>`;
-  return h;
+/* ===== Tarjeta de compra =====
+   estados: nuevo → leyendo → (preguntas → leyendo) → listo → ok
+                                              listo → corregir → leyendo
+            leyendo → error (se puede reintentar o enviar así, con el total) */
+const esc = t => String(t ?? "").replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+const pesos = n => "$" + Number(n).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+async function leer(c, extra = {}) {
+  c.estado = "leyendo"; guardar(); pintar();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(CONFIG.lectorUrl, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify(Object.assign({ foto: c.foto, prueba: PRUEBA }, extra)) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || "sin lectura");
+    c.lectura = j.lectura; c.que = j.que || []; c.tienda = j.tienda || "";
+    if (j.total) c.total = j.total;
+    c.preguntas = j.preguntas || []; c.resp = {};
+    c.estado = c.preguntas.length ? "preguntas" : "listo";
+  } catch (e) {
+    c.estado = "error";
+  } finally { clearTimeout(to); guardar(); pintar(); }
 }
 
-function filaItem(c, it, j) {
-  const d = document.createElement("div"); d.className = "it";
-  const sel = it.tipo === "gasto" ? "gas:" + it.cat : it.k ? "inv:" + it.k : "";
-  d.innerHTML = `<div class="r1"><select class="p">${opcionesProducto(sel)}</select><button class="x">✕</button></div>`;
-  const ps = d.querySelector(".p");
-  ps.classList.toggle("err", intento && !sel);
-  ps.onchange = () => {
-    const v = ps.value;
-    if (v.startsWith("gas:")) c.items[j] = { tipo: "gasto", cat: v.slice(4), monto: null };
-    else if (v.startsWith("inv:")) { const p = PROD[v.slice(4)]; c.items[j] = { tipo: "inv", k: p.k, cant: 1, u: p.u[0], ml: null }; }
-    else c.items[j] = { tipo: "inv" };
-    guardar(); pintar();
-  };
-  d.querySelector(".x").onclick = () => { c.items.splice(j, 1); if (!c.items.length) c.items.push({ tipo: "inv" }); guardar(); pintar(); };
-
-  if (it.tipo === "gasto") {
-    const r = document.createElement("div"); r.className = "r2";
-    r.innerHTML = `<input class="monto" type="number" inputmode="decimal" placeholder="$ cuánto (opcional)" value="${it.monto ?? ""}">`;
-    const m = r.querySelector("input");
-    m.oninput = () => { it.monto = m.value === "" ? null : Number(m.value); guardar(); };
-    d.appendChild(r);
-  } else if (it.k) {
-    const p = PROD[it.k];
-    const r = document.createElement("div"); r.className = "r2";
-    r.innerHTML = `<input type="number" inputmode="numeric" min="1" placeholder="Cant." value="${it.cant ?? ""}">
-      <select class="u">${p.u.map(u => `<option value="${u}" ${it.u === u ? "selected" : ""}>${U[u][1]}</option>`).join("")}</select>
-      ${p.ml ? `<select class="ml"><option value="">Medida…</option>${p.ml.map(v => `<option value="${v}" ${Number(it.ml) === v ? "selected" : ""}>${v >= 1000 ? (v / 1000) + " L" : v + " ml"}</option>`).join("")}</select>` : ""}`;
-    const ci = r.querySelector("input");
-    ci.classList.toggle("err", intento && !(Number(it.cant) > 0));
-    ci.oninput = () => { it.cant = ci.value === "" ? null : Number(ci.value); ci.classList.remove("err"); guardar(); };
-    r.querySelector(".u").onchange = e => { it.u = e.target.value; guardar(); };
-    const ms = r.querySelector(".ml");
-    if (ms) { ms.classList.toggle("err", intento && !it.ml); ms.onchange = e => { it.ml = e.target.value ? Number(e.target.value) : null; guardar(); pintar(); }; }
-    d.appendChild(r);
-  }
+function bloqueLectura(c) {
+  const d = document.createElement("div"); d.className = "lee" + (c.estado === "ok" ? " ok" : "");
+  d.innerHTML = `${c.estado === "ok" ? "✅ " : ""}<b>${c.tienda ? esc(c.tienda) : "Ticket"}</b>
+    <ul>${(c.que || []).map(q => `<li>${esc(q)}</li>`).join("")}</ul>
+    <div class="tot">Total: ${c.total ? pesos(c.total) : "—"}</div>`;
   return d;
+}
+
+function bloquePreguntas(c, box) {
+  const w = document.createElement("div");
+  w.innerHTML = `<div class="lee">Tengo ${c.preguntas.length === 1 ? "una duda" : "unas dudas"} sobre este ticket:</div>`;
+  c.preguntas.forEach(p => {
+    const q = document.createElement("div"); q.className = "pq";
+    q.innerHTML = `<b>${esc(p.pregunta)}</b>`;
+    const val = c.resp[p.id];
+    if (p.tipo === "opciones" && p.opciones.length) {
+      const ops = document.createElement("div"); ops.className = "ops";
+      [...p.opciones].forEach(o => {
+        const bt = document.createElement("button"); bt.textContent = o; bt.className = val === o ? "on" : "";
+        bt.onclick = () => { c.resp[p.id] = o; guardar(); pintar(); };
+        ops.appendChild(bt);
+      });
+      q.appendChild(ops);
+      if (val && /otr[ao]/i.test(val)) {
+        const t = document.createElement("input"); t.type = "text"; t.placeholder = "¿Qué es?"; t.style.marginTop = "6px";
+        t.value = c.resp[p.id + "_txt"] || ""; t.oninput = () => { c.resp[p.id + "_txt"] = t.value; guardar(); };
+        q.appendChild(t);
+      }
+    } else {
+      const t = document.createElement("input");
+      t.type = p.tipo === "importe" ? "number" : "text"; if (p.tipo === "importe") { t.inputMode = "decimal"; t.placeholder = "$"; }
+      t.value = val ?? ""; t.oninput = () => { c.resp[p.id] = t.value; guardar(); };
+      q.appendChild(t);
+    }
+    w.appendChild(q);
+  });
+  const bt = document.createElement("button"); bt.className = "send"; bt.style.marginTop = "12px"; bt.textContent = "Listo, seguir";
+  bt.onclick = () => {
+    const falta = c.preguntas.filter(p => !String(c.resp[p.id] ?? "").trim());
+    if (falta.length) { bt.textContent = "Contesta todas las preguntas"; return; }
+    c.respuestas = (c.respuestas || []).concat(c.preguntas.map(p => ({ pregunta: p.pregunta,
+      respuesta: String(c.resp[p.id]) + (c.resp[p.id + "_txt"] ? ": " + c.resp[p.id + "_txt"] : "") })));
+    leer(c, { respuestas: c.respuestas, anterior: c.lectura });
+  };
+  w.appendChild(bt);
+  return w;
 }
 
 function tarjetaCompra(c, i) {
   const box = document.createElement("div"); box.className = "compra";
-  box.innerHTML = `<div class="top"><b>🛒 Compra ${i + 1}</b><button class="quitar">Quitar compra</button></div>`;
+  box.innerHTML = `<div class="top"><b>🛒 Ticket ${i + 1}</b><button class="quitar">Quitar</button></div>`;
   box.querySelector(".quitar").onclick = () => { S.compras.splice(i, 1); guardar(); pintar(); };
-  box.appendChild(slotFoto("Foto del ticket", "Que se vea la tienda, los productos y el total.", c.foto, v => c.foto = v, intento && !c.foto));
+  box.appendChild(slotFoto("Foto del ticket", "Que se vean los productos y el total.", c.foto,
+    v => { c.foto = v; c.respuestas = []; c.correccion = ""; c.lectura = null; c.total = null; setTimeout(() => leer(c), 0); },
+    intento && !c.foto));
 
-  const t = document.createElement("div");
-  t.innerHTML = `<div class="lbl">Total pagado</div><input type="number" inputmode="decimal" placeholder="$ total del ticket" value="${c.total ?? ""}">`;
-  const ti = t.querySelector("input");
-  ti.classList.toggle("err", intento && !(Number(c.total) > 0));
-  ti.oninput = () => { c.total = ti.value === "" ? null : Number(ti.value); ti.classList.remove("err"); guardar(); };
-  box.appendChild(t);
-
-  const l = document.createElement("div");
-  l.innerHTML = `<div class="lbl">¿Qué se compró?</div>`;
-  if (!c.items.length) c.items.push({ tipo: "inv" });
-  c.items.forEach((it, j) => l.appendChild(filaItem(c, it, j)));
-  const mas = document.createElement("button"); mas.className = "mini"; mas.textContent = "＋ Otro producto de este ticket";
-  mas.onclick = () => { c.items.push({ tipo: "inv" }); guardar(); pintar(); };
-  l.appendChild(mas);
-  box.appendChild(l);
+  if (c.estado === "leyendo") {
+    const d = document.createElement("div"); d.className = "lee"; d.innerHTML = `<span class="spin"></span>Leyendo el ticket…`;
+    box.appendChild(d);
+  } else if (c.estado === "preguntas") {
+    box.appendChild(bloqueLectura(c));
+    box.appendChild(bloquePreguntas(c, box));
+  } else if (c.estado === "listo") {
+    const t = document.createElement("div"); t.className = "lbl"; t.textContent = "Esto es lo que se leyó. ¿Está bien?";
+    box.appendChild(t); box.appendChild(bloqueLectura(c));
+    if (!c.total) {
+      const ti = document.createElement("input"); ti.type = "number"; ti.inputMode = "decimal"; ti.placeholder = "No se lee el total: escríbelo ($)";
+      ti.style.marginTop = "8px"; ti.oninput = () => { c.total = ti.value === "" ? null : Number(ti.value); guardar(); };
+      box.appendChild(ti);
+    }
+    const dos = document.createElement("div"); dos.className = "dos";
+    dos.innerHTML = `<button class="si">✅ Está bien</button><button>✏️ Algo está mal</button>`;
+    const [si, no] = dos.querySelectorAll("button");
+    si.onclick = () => { if (!(Number(c.total) > 0)) { si.textContent = "Falta el total"; return; } c.estado = "ok"; guardar(); pintar(); };
+    no.onclick = () => { c.estado = "corregir"; guardar(); pintar(); };
+    box.appendChild(dos);
+  } else if (c.estado === "corregir") {
+    box.appendChild(bloqueLectura(c));
+    const w = document.createElement("div");
+    w.innerHTML = `<div class="lbl">¿Qué está mal? Escríbelo como quieras</div>
+      <textarea placeholder="Ej.: no son 2 Bacardí, es 1 de litro; las bolsas son para la basura"></textarea>
+      <div class="dos"><button>Cancelar</button><button class="pri">Volver a leer</button></div>`;
+    const ta = w.querySelector("textarea"); ta.value = c.correccionTmp || "";
+    ta.oninput = () => { c.correccionTmp = ta.value; guardar(); };
+    const [can, ok] = w.querySelectorAll("button");
+    can.onclick = () => { c.estado = "listo"; guardar(); pintar(); };
+    ok.onclick = () => {
+      const t = ta.value.trim(); if (!t) { ta.classList.add("err"); return; }
+      c.correccion = (c.correccion ? c.correccion + " | " : "") + t; c.correccionTmp = "";
+      leer(c, { correccion: t, respuestas: c.respuestas || [], anterior: c.lectura });
+    };
+    box.appendChild(w);
+  } else if (c.estado === "ok") {
+    box.appendChild(bloqueLectura(c));
+    const ch = document.createElement("button"); ch.className = "mini"; ch.textContent = "✏️ Cambiar algo";
+    ch.onclick = () => { c.estado = "corregir"; guardar(); pintar(); };
+    box.appendChild(ch);
+  } else if (c.estado === "error") {
+    const d = document.createElement("div"); d.className = "lee mal";
+    d.innerHTML = `No se pudo leer el ticket (puede ser el internet o la foto). Inténtalo otra vez, o escribe el total y envíalo así.`;
+    box.appendChild(d);
+    const ti = document.createElement("input"); ti.type = "number"; ti.inputMode = "decimal"; ti.placeholder = "$ total del ticket";
+    ti.style.marginTop = "8px"; ti.value = c.total ?? "";
+    ti.classList.toggle("err", intento && !(Number(c.total) > 0));
+    ti.oninput = () => { c.total = ti.value === "" ? null : Number(ti.value); ti.classList.remove("err"); guardar(); };
+    box.appendChild(ti);
+    const re = document.createElement("button"); re.className = "mini"; re.textContent = "🔄 Intentar leer otra vez";
+    re.onclick = () => leer(c, { respuestas: c.respuestas || [] });
+    box.appendChild(re);
+  }
   return box;
 }
 
@@ -293,12 +323,13 @@ function faltantes() {
   const f = [];
   for (const x of CONFIG.fotos) if (x.ob && !S.fotos[x.k]) f.push(x.t.toLowerCase());
   S.compras.forEach((c, i) => {
-    const n = `compra ${i + 1}`;
-    if (!c.foto) f.push(`foto del ticket (${n})`);
-    if (!(Number(c.total) > 0)) f.push(`total (${n})`);
-    const its = c.items.filter(it => it.tipo === "gasto" || it.k);
-    if (!its.length) f.push(`qué se compró (${n})`);
-    else if (its.some(it => !itemOk(it))) f.push(`cantidad o medida (${n})`);
+    const n = `ticket ${i + 1}`;
+    if (!c.foto) f.push(`foto del ${n}`);
+    else if (c.estado === "leyendo") f.push(`esperar a que se lea el ${n}`);
+    else if (c.estado === "preguntas") f.push(`contestar las preguntas del ${n}`);
+    else if (c.estado === "listo") f.push(`confirmar el ${n} (✅ o ✏️)`);
+    else if (c.estado === "corregir") f.push(`terminar la corrección del ${n}`);
+    else if (c.estado === "error" && !(Number(c.total) > 0)) f.push(`total del ${n}`);
   });
   return f;
 }
@@ -310,13 +341,12 @@ $("send").onclick = async () => {
   const btn = $("send"); btn.disabled = true; btn.textContent = "Enviando…";
   msg.className = "msg"; msg.textContent = "Subiendo fotos, no cierres esta pantalla.";
   const compras = S.compras.map(c => ({
-    foto: c.foto, total: Number(c.total),
-    inventario: c.items.filter(it => it.tipo !== "gasto" && it.k).map(it => ({ key: it.k, producto: PROD[it.k].n, cantidad: Number(it.cant), unidad: U[it.u][Number(it.cant) === 1 ? 0 : 1], ml: it.ml || null, texto: frase(it) })),
-    gastos: c.items.filter(it => it.tipo === "gasto").map(it => ({ categoria: it.cat.replace(/ \(.*\)$/, ""), monto: it.monto ?? null })),
+    foto: c.foto, total: Number(c.total) || null, confirmado: c.estado === "ok", sin_leer: c.estado !== "ok",
+    respuestas: c.respuestas || [], correccion: c.correccion || "", lectura: c.lectura || null,
   }));
   try {
     const r = await fetch(CONFIG.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version: 5, prueba: PRUEBA, fotos: S.fotos, compras, notas: S.notas, enviado: new Date().toISOString() }) });
+      body: JSON.stringify({ version: 6, prueba: PRUEBA, fotos: S.fotos, compras, notas: S.notas, enviado: new Date().toISOString() }) });
     if (!r.ok) { const t = await r.text(); throw new Error(/Faltan/.test(t) ? t.match(/Faltan[^"]*/)[0] : "Error " + r.status); }
     try { localStorage.removeItem(KEY); } catch (e) {}
     $("ft").remove();
@@ -330,6 +360,7 @@ $("send").onclick = async () => {
   }
 };
 
+S.compras.filter(c => c.estado === "leyendo").forEach(c => leer(c));
 pintar();
 </script>
 </body>
