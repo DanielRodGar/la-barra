@@ -121,7 +121,7 @@ const PRUEBA = /[?&]prueba=1/.test(location.search);
 const KEY = "cierre-barra-v6" + (PRUEBA ? "-prueba" : "");
 const $ = id => document.getElementById(id);
 const nuevaCompra = () => ({ foto: "", estado: "nuevo" });
-let S = { fotos: {}, compras: [], notas: "" };
+let S = { fotos: {}, val: {}, compras: [], notas: "" };
 let intento = false;
 
 try { const g = JSON.parse(localStorage.getItem(KEY) || "null"); if (g) S = Object.assign(S, g); } catch (e) {}
@@ -181,6 +181,7 @@ async function leer(c, extra = {}) {
       body: JSON.stringify(Object.assign({ foto: c.foto, prueba: PRUEBA }, extra)) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || "sin lectura");
+    if (j.no_ticket) { c.estado = "mala"; c.motivo = j.motivo; return; }
     c.lectura = j.lectura; c.que = j.que || []; c.tienda = j.tienda || "";
     if (j.total) c.total = j.total;
     c.preguntas = j.preguntas || []; c.resp = {};
@@ -287,6 +288,10 @@ function tarjetaCompra(c, i) {
     const ch = document.createElement("button"); ch.className = "mini"; ch.textContent = "✏️ Cambiar algo";
     ch.onclick = () => { c.estado = "corregir"; guardar(); pintar(); };
     box.appendChild(ch);
+  } else if (c.estado === "mala") {
+    const d = document.createElement("div"); d.className = "lee mal";
+    d.textContent = "⚠️ " + (c.motivo || "Esa foto no parece un ticket de compra.") + " Toca arriba para tomar la foto del ticket.";
+    box.appendChild(d);
   } else if (c.estado === "error") {
     const d = document.createElement("div"); d.className = "lee mal";
     d.innerHTML = `No se pudo leer el ticket (puede ser el internet o la foto). Inténtalo otra vez, o escribe el total y envíalo así.`;
@@ -303,12 +308,33 @@ function tarjetaCompra(c, i) {
   return box;
 }
 
+/* ===== Comprobar que la foto es la correcta ===== */
+async function validarFoto(k) {
+  const foto = S.fotos[k]; if (!foto) return;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(CONFIG.lectorUrl, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify({ foto, tipo: k, prueba: PRUEBA }) });
+    const j = await r.json();
+    if (S.fotos[k] !== foto) return; // la cambiaron mientras tanto
+    S.val[k] = j.ok ? (j.valida ? { estado: "ok" } : { estado: "mal", motivo: j.motivo }) : { estado: "sin" };
+  } catch (e) { if (S.fotos[k] === foto) S.val[k] = { estado: "sin" }; } // sin internet: se deja pasar
+  finally { clearTimeout(to); guardar(); pintar(); }
+}
+
 /* ===== Pintar ===== */
 function pintar() {
   const fs = $("fotos"); fs.innerHTML = "";
-  for (const f of CONFIG.fotos)
-    fs.appendChild(slotFoto(f.t + (f.ob ? "" : " (opcional)"), f.d, S.fotos[f.k], v => S.fotos[f.k] = v,
-      intento && f.ob && !S.fotos[f.k], f.ob ? null : () => delete S.fotos[f.k]));
+  S.val = S.val || {};
+  for (const f of CONFIG.fotos) {
+    const v = S.val[f.k] || {};
+    const el = slotFoto(f.t + (f.ob ? "" : " (opcional)"), f.d, S.fotos[f.k],
+      x => { S.fotos[f.k] = x; S.val[f.k] = { estado: "comprobando" }; setTimeout(() => validarFoto(f.k), 0); },
+      (intento && f.ob && !S.fotos[f.k]) || v.estado === "mal", f.ob ? null : () => { delete S.fotos[f.k]; delete S.val[f.k]; });
+    if (S.fotos[f.k] && v.estado === "comprobando") el.querySelector("small").innerHTML = `<span class="spin"></span>Comprobando la foto…`;
+    if (S.fotos[f.k] && v.estado === "mal") { el.className = "foto err"; el.querySelector("small").textContent = "⚠️ " + (v.motivo || "Esta foto no es la correcta") + " · toca para tomarla otra vez"; }
+    fs.appendChild(el);
+  }
 
   const cs = $("compras"); cs.innerHTML = "";
   S.compras.forEach((c, i) => cs.appendChild(tarjetaCompra(c, i)));
@@ -321,11 +347,17 @@ $("notas").oninput = e => { S.notas = e.target.value; guardar(); };
 
 function faltantes() {
   const f = [];
-  for (const x of CONFIG.fotos) if (x.ob && !S.fotos[x.k]) f.push(x.t.toLowerCase());
+  for (const x of CONFIG.fotos) {
+    const v = (S.val || {})[x.k] || {};
+    if (x.ob && !S.fotos[x.k]) f.push(x.t.toLowerCase());
+    else if (S.fotos[x.k] && v.estado === "mal") f.push(`${x.t.toLowerCase()} (la foto no es correcta)`);
+    else if (S.fotos[x.k] && v.estado === "comprobando") f.push(`esperar a que se compruebe la foto de ${x.t.toLowerCase()}`);
+  }
   S.compras.forEach((c, i) => {
     const n = `ticket ${i + 1}`;
     if (!c.foto) f.push(`foto del ${n}`);
     else if (c.estado === "leyendo") f.push(`esperar a que se lea el ${n}`);
+    else if (c.estado === "mala") f.push(`foto correcta del ${n}`);
     else if (c.estado === "preguntas") f.push(`contestar las preguntas del ${n}`);
     else if (c.estado === "listo") f.push(`confirmar el ${n} (✅ o ✏️)`);
     else if (c.estado === "corregir") f.push(`terminar la corrección del ${n}`);
@@ -361,6 +393,7 @@ $("send").onclick = async () => {
 };
 
 S.compras.filter(c => c.estado === "leyendo").forEach(c => leer(c));
+Object.keys(S.val || {}).filter(k => S.val[k].estado === "comprobando").forEach(k => validarFoto(k));
 pintar();
 </script>
 </body>
