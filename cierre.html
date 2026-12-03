@@ -151,7 +151,7 @@ function slotFoto(titulo, desc, valor, onSet, error, onQuitar) {
   el.className = "foto" + (valor ? " ok" : error ? " err" : "");
   el.innerHTML = `<div class="th" style="${valor ? `background-image:url(${valor})` : ""}">${valor ? "" : "📷"}</div>
     <div class="tx"><b>${titulo}</b><small>${valor ? "✓ Foto lista · toca para cambiarla" : desc}</small></div>
-    <input type="file" accept="image/*" capture="environment">`;
+    <input type="file" accept="image/*" ${PRUEBA ? "" : `capture="environment"`}>`;
   if (valor && onQuitar) {
     const q = document.createElement("button"); q.className = "quitar"; q.textContent = "Quitar";
     q.onclick = e => { e.preventDefault(); onQuitar(); guardar(); pintar(); };
