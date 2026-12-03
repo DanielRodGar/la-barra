@@ -181,6 +181,7 @@ async function leer(c, extra = {}) {
       body: JSON.stringify(Object.assign({ foto: c.foto, prueba: PRUEBA }, extra)) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || "sin lectura");
+    if (j.no_ticket) { c.estado = "mala"; c.motivo = j.motivo; return; }
     c.lectura = j.lectura; c.que = j.que || []; c.tienda = j.tienda || "";
     if (j.total) c.total = j.total;
     c.preguntas = j.preguntas || []; c.resp = {};
@@ -287,6 +288,10 @@ function tarjetaCompra(c, i) {
     const ch = document.createElement("button"); ch.className = "mini"; ch.textContent = "✏️ Cambiar algo";
     ch.onclick = () => { c.estado = "corregir"; guardar(); pintar(); };
     box.appendChild(ch);
+  } else if (c.estado === "mala") {
+    const d = document.createElement("div"); d.className = "lee mal";
+    d.textContent = "⚠️ " + (c.motivo || "Esa foto no parece un ticket de compra.") + " Toca arriba para tomar la foto del ticket.";
+    box.appendChild(d);
   } else if (c.estado === "error") {
     const d = document.createElement("div"); d.className = "lee mal";
     d.innerHTML = `No se pudo leer el ticket (puede ser el internet o la foto). Inténtalo otra vez, o escribe el total y envíalo así.`;
@@ -326,6 +331,7 @@ function faltantes() {
     const n = `ticket ${i + 1}`;
     if (!c.foto) f.push(`foto del ${n}`);
     else if (c.estado === "leyendo") f.push(`esperar a que se lea el ${n}`);
+    else if (c.estado === "mala") f.push(`foto correcta del ${n}`);
     else if (c.estado === "preguntas") f.push(`contestar las preguntas del ${n}`);
     else if (c.estado === "listo") f.push(`confirmar el ${n} (✅ o ✏️)`);
     else if (c.estado === "corregir") f.push(`terminar la corrección del ${n}`);
